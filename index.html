@@ -241,6 +241,13 @@
 
     const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
     const TOPIC_LABELS = { all: 'Tất cả', daily: 'Đời sống', academic: 'Học thuật', workplace: 'Công sở', medical: 'Y khoa & Khoa học' };
+    const TOPIC_EN = {
+      all: 'a compelling real-world IELTS/academic topic such as science, technology, education, environment, psychology, culture, or public health (pick one fresh topic)',
+      daily: 'everyday life, habits, community, travel, or urban living',
+      academic: 'higher education, cognitive science, linguistics, history, or research methodology',
+      workplace: 'modern workplace communication, management, logistics, marketing, or career development',
+      medical: 'medicine, clinical diagnostics, preventive healthcare, pharmacology, or public health'
+    };
 
     /* Built-in offline fallback dictionary for instant clicks without internet */
     const OFFLINE_DICT = {
@@ -1475,9 +1482,12 @@
                 </div>
                 <h2 class="text-lg font-bold mt-1">${esc(item.title)}</h2>
               </div>
-              <button id="rd-ask-ai-btn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-500"></i> Hỏi AI
-              </button>
+              <div class="flex items-center gap-1.5">
+                ${item.id.startsWith('rd-ai-') ? `<button id="rd-del-ai-btn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-950/40" title="Xóa bài AI này"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa</button>` : ''}
+                <button id="rd-ask-ai-btn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-500"></i> Hỏi AI
+                </button>
+              </div>
             </div>
             <div class="space-y-3 text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">
               ${item.paragraphs.map(p => `<p>${highlightParagraph(p)}</p>`).join('')}
@@ -1538,6 +1548,12 @@
           renderReading(root);
         });
       });
+      const rdDelBtn = document.getElementById('rd-del-ai-btn');
+      if (rdDelBtn) rdDelBtn.addEventListener('click', () => {
+        state.readings = state.readings.filter(r => r.id !== item.id);
+        runtime.readingId = null; runtime.readingAnswers = {}; runtime.readingSubmitted = false;
+        saveState(); showToast('Đã xóa bài đọc AI.', 'info'); renderReading(root);
+      });
       document.getElementById('rd-ask-ai-btn').addEventListener('click', () => {
         openAskAIModal(`Reading: ${item.title}`, item.paragraphs.join('\n\n'));
       });
@@ -1549,8 +1565,8 @@
           const recentErrs = state.errorLog.slice(0, 3).map(e => e.question).join('; ');
           const gen = await callGemini({
             expectJson: true,
-            systemInstruction: 'You are an expert English test writer. Return ONLY valid JSON matching the exact requested schema.',
-            prompt: `Create a high-quality ${state.profile.cert} reading passage at CEFR ${state.profile.level} about topic "${TOPIC_LABELS[state.profile.topic] || 'Academic/Science'}". ${recentErrs ? `Subtly reinforce areas from these recent mistakes: ${recentErrs}` : ''}
+            systemInstruction: 'You are an expert English exam author. Write the title, all paragraphs, all questions, and all options 100% in natural English—NEVER include any Vietnamese words in the passage, title, questions, or options. Only the "explain" field should be written in Vietnamese. Return ONLY valid JSON matching the exact schema.',
+            prompt: `Create a high-quality ${state.profile.cert} reading passage at CEFR ${state.profile.level} about ${TOPIC_EN[state.profile.topic] || TOPIC_EN.all}. ${recentErrs ? `Subtly reinforce areas from these recent mistakes: ${recentErrs}` : ''}
 JSON schema:
 {"title":"...","sourceType":"AI Generated · ${state.profile.cert}","paragraphs":["p1","p2","p3"],"questions":[{"type":"MCQ","q":"...","options":["A","B","C","D"],"answer":0,"evidence":"exact substring from paragraph","explain":"Giải thích ngắn gọn bằng tiếng Việt"}]}`
           });
@@ -1775,8 +1791,8 @@ JSON schema:
         try {
           const gen = await callGemini({
             expectJson: true,
-            systemInstruction: 'You are an expert English listening exam author. Return ONLY valid JSON.',
-            prompt: `Create a realistic ${state.profile.cert} Listening passage at CEFR ${state.profile.level} on topic "${TOPIC_LABELS[state.profile.topic] || 'Academic/Daily'}". Include exactly ${qCount} multiple-choice questions matching the real ${state.profile.cert} exam format.
+            systemInstruction: 'You are an expert English listening exam author. Write the title, script, dictationSentence, questions, and options 100% in natural English—NEVER include Vietnamese words in them. Only "scriptVi" and "explain" should be written in Vietnamese. Return ONLY valid JSON.',
+            prompt: `Create a realistic ${state.profile.cert} Listening passage at CEFR ${state.profile.level} about ${TOPIC_EN[state.profile.topic] || TOPIC_EN.all}. Include exactly ${qCount} multiple-choice questions matching the real ${state.profile.cert} exam format.
 JSON schema:
 {"title":"...","duration":"~60 giây","script":"English audio transcript","scriptVi":"Bản dịch tiếng Việt tự nhiên","dictationSentence":"One key sentence verbatim from script","questions":[{"q":"...","options":["A","B","C","D"],"answer":0,"explain":"Giải thích ngắn gọn bằng tiếng Việt"}]}`
           });
