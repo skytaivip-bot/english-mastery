@@ -1243,6 +1243,7 @@
       stopTTS();
       if (runtime.writingTimerRef) { clearInterval(runtime.writingTimerRef); runtime.writingTimerRef = null; }
       if (runtime.spTimerRef) { clearInterval(runtime.spTimerRef); runtime.spTimerRef = null; }
+      if (viewId !== 'mock' && runtime.mockTimerRef) { clearInterval(runtime.mockTimerRef); runtime.mockTimerRef = null; }
       state.activeView = viewId;
       saveState();
       syncHeaderControls();
@@ -1645,6 +1646,7 @@ JSON schema:
               <h2 class="text-lg font-bold mt-0.5">${esc(item.title)}</h2>
             </div>
             <div class="flex items-center gap-2">
+              ${item.id.startsWith('ls-ai-') ? `<button id="ls-del-ai-btn" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40" title="Xóa bài nghe AI này"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa</button>` : ''}
               <button id="ls-play-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
                 <i data-lucide="play" class="w-3.5 h-3.5"></i> Phát bài nghe
               </button>
@@ -1775,6 +1777,13 @@ JSON schema:
 
       document.getElementById('ls-select').addEventListener('change', e => {
         stopTTS(); runtime.listeningId = e.target.value; runtime.listeningAnswers = {}; runtime.listeningSubmitted = false; runtime.showTranscript = false; renderListening(root);
+      });
+      const lsDelBtn = document.getElementById('ls-del-ai-btn');
+      if (lsDelBtn) lsDelBtn.addEventListener('click', () => {
+        stopTTS();
+        state.listenings = state.listenings.filter(l => l.id !== item.id);
+        runtime.listeningId = null; runtime.listeningAnswers = {}; runtime.listeningSubmitted = false;
+        saveState(); showToast('Đã xóa bài nghe AI.', 'info'); renderListening(root);
       });
       document.getElementById('ls-play-btn').addEventListener('click', () => speakText(item.script, runtime.ttsRate, runtime.ttsVoice));
       document.getElementById('ls-stop-btn').addEventListener('click', stopTTS);
@@ -2608,6 +2617,7 @@ Return ONLY valid JSON:
             <span>Thẻ ${runtime.fcIndex + 1} / ${pool.length}</span>
             <div class="flex gap-2">
               <button id="fc-ask-btn" class="hover:text-brand-600 font-medium">Hỏi AI về từ này</button>
+              <button id="fc-edit-btn" class="hover:text-sky-600 font-medium">Sửa thẻ</button>
               <button id="fc-del-btn" class="hover:text-rose-600 font-medium">Xóa thẻ</button>
             </div>
           </div>
@@ -2642,11 +2652,37 @@ Return ONLY valid JSON:
           renderFlashcards(root);
         }));
         document.getElementById('fc-ask-btn').addEventListener('click', () => openAskAIModal(`Flashcard: ${card.word}`, `${card.word} (${card.pos}): ${card.en}. Collocation: ${card.coll}`));
+        document.getElementById('fc-edit-btn').addEventListener('click', () => openEditFlashcardModal(card, root));
         document.getElementById('fc-del-btn').addEventListener('click', () => {
           state.flashcards = state.flashcards.filter(c => c.id !== card.id);
           saveState(); showToast(`Đã xóa thẻ "${card.word}".`, 'info'); renderNav(); renderFlashcards(root);
         });
       }
+    }
+
+    function openEditFlashcardModal(card, root) {
+      openModal('Sửa Flashcard',
+        `<div class="grid sm:grid-cols-2 gap-3 text-xs">
+          <input id="efc-word" value="${esc(card.word)}" placeholder="Từ vựng" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          <input id="efc-ipa" value="${esc(card.ipa || '')}" placeholder="Phiên âm IPA" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          <input id="efc-vi" value="${esc(card.vi || '')}" placeholder="Nghĩa tiếng Việt" class="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          <input id="efc-en" value="${esc(card.en || '')}" placeholder="Định nghĩa tiếng Anh" class="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          <input id="efc-coll" value="${esc(card.coll || '')}" placeholder="Collocation" class="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          <input id="efc-ex" value="${esc(card.ex || '')}" placeholder="Câu ví dụ" class="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+        </div>`,
+        `<button id="efc-save" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Cập nhật</button>`
+      );
+      document.getElementById('efc-save').addEventListener('click', () => {
+        const w = document.getElementById('efc-word').value.trim();
+        if (!w) { showToast('Từ vựng không được để trống.', 'warn'); return; }
+        card.word = w;
+        card.ipa = document.getElementById('efc-ipa').value.trim();
+        card.vi = document.getElementById('efc-vi').value.trim();
+        card.en = document.getElementById('efc-en').value.trim();
+        card.coll = document.getElementById('efc-coll').value.trim();
+        card.ex = document.getElementById('efc-ex').value.trim();
+        saveState(); closeModal(); showToast(`Đã cập nhật "${w}".`, 'success'); renderFlashcards(root);
+      });
     }
 
     function openAddFlashcardModal(root) {
