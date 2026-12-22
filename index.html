@@ -852,6 +852,19 @@
       window.speechSynthesis.speak(u);
     }
 
+    function getOrderedList(items) {
+      const { cert, level, topic } = state.profile;
+      const scored = items.map(it => {
+        let score = 0;
+        if (!it.cert || it.cert === cert) score += 100;
+        if (!it.topic || topic === 'all' || it.topic === topic) score += 20;
+        score -= Math.abs(LEVEL_ORDER.indexOf(it.level || 'B2') - LEVEL_ORDER.indexOf(level));
+        return { it, score };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      return scored.map(x => x.it);
+    }
+
     function filterByProfile(items) {
       const { cert, level, topic } = state.profile;
       // Strict match first, fallback gracefully so user never hits a dead empty screen
@@ -1419,7 +1432,7 @@
        VIEW 2: READING (Interactive word lookup, evidence highlight, AI gen)
        ===================================================================== */
     function renderReading(root) {
-      const list = filterByProfile(state.readings);
+      const list = getOrderedList(state.readings);
       if (!runtime.readingId || !list.some(r => r.id === runtime.readingId)) {
         runtime.readingId = list[0]?.id;
         runtime.readingAnswers = {};
@@ -1459,10 +1472,12 @@
             <h1 class="text-xl font-bold">Đọc hiểu (Reading)</h1>
             <p class="text-xs text-slate-500">Bấm trực tiếp vào bất kỳ từ nào trong bài để tra nghĩa, phiên âm IPA &amp; lưu Flashcard.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <select id="rd-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-xs">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="rd-prev-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Bài trước">←</button>
+            <select id="rd-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-[260px]">
               ${list.map(r => `<option value="${r.id}" ${r.id === item.id ? 'selected' : ''}>[${r.cert}·${r.level}] ${esc(r.title)}</option>`).join('')}
             </select>
+            <button id="rd-next-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Bài sau">→</button>
             <button id="rd-gen-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tạo bài mới (AI)
             </button>
@@ -1537,6 +1552,16 @@
         </div>
       </div>`;
 
+      document.getElementById('rd-prev-btn').addEventListener('click', () => {
+        const idx = list.findIndex(r => r.id === item.id);
+        runtime.readingId = list[(idx - 1 + list.length) % list.length].id;
+        runtime.readingAnswers = {}; runtime.readingSubmitted = false; renderReading(root);
+      });
+      document.getElementById('rd-next-btn').addEventListener('click', () => {
+        const idx = list.findIndex(r => r.id === item.id);
+        runtime.readingId = list[(idx + 1) % list.length].id;
+        runtime.readingAnswers = {}; runtime.readingSubmitted = false; renderReading(root);
+      });
       document.getElementById('rd-select').addEventListener('change', e => {
         runtime.readingId = e.target.value; runtime.readingAnswers = {}; runtime.readingSubmitted = false; renderReading(root);
       });
@@ -1611,7 +1636,7 @@ JSON schema:
        VIEW 3: LISTENING (Web Speech API, Dictation Diff, Shadowing)
        ===================================================================== */
     function renderListening(root) {
-      const list = filterByProfile(state.listenings);
+      const list = getOrderedList(state.listenings);
       if (!runtime.listeningId || !list.some(l => l.id === runtime.listeningId)) {
         runtime.listeningId = list[0]?.id;
         runtime.listeningAnswers = {};
@@ -1629,9 +1654,11 @@ JSON schema:
             <p class="text-xs text-slate-500">Hỗ trợ chọn giọng Anh–Anh/Anh–Mỹ, tốc độ 0.7x–1.5x, chép chính tả (Dictation) và Shadowing.</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <select id="ls-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-xs">
+            <button id="ls-prev-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Bài nghe trước">←</button>
+            <select id="ls-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-[260px]">
               ${list.map(l => `<option value="${l.id}" ${l.id === item.id ? 'selected' : ''}>[${l.cert}·${l.level}] ${esc(l.title)}</option>`).join('')}
             </select>
+            <button id="ls-next-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Bài nghe sau">→</button>
             <button id="ls-gen-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tạo đề nghe AI
             </button>
@@ -1775,6 +1802,16 @@ JSON schema:
         modeBody.querySelectorAll('[data-shd]').forEach(b => b.addEventListener('click', () => speakText(sentences[Number(b.dataset.shd)], runtime.ttsRate, runtime.ttsVoice)));
       }
 
+      document.getElementById('ls-prev-btn').addEventListener('click', () => {
+        stopTTS(); const idx = list.findIndex(l => l.id === item.id);
+        runtime.listeningId = list[(idx - 1 + list.length) % list.length].id;
+        runtime.listeningAnswers = {}; runtime.listeningSubmitted = false; runtime.showTranscript = false; renderListening(root);
+      });
+      document.getElementById('ls-next-btn').addEventListener('click', () => {
+        stopTTS(); const idx = list.findIndex(l => l.id === item.id);
+        runtime.listeningId = list[(idx + 1) % list.length].id;
+        runtime.listeningAnswers = {}; runtime.listeningSubmitted = false; runtime.showTranscript = false; renderListening(root);
+      });
       document.getElementById('ls-select').addEventListener('change', e => {
         stopTTS(); runtime.listeningId = e.target.value; runtime.listeningAnswers = {}; runtime.listeningSubmitted = false; runtime.showTranscript = false; renderListening(root);
       });
@@ -1861,7 +1898,7 @@ JSON schema:
     }
 
     function renderWriting(root) {
-      const list = filterByProfile(state.writings);
+      const list = getOrderedList(state.writings);
       if (!runtime.writingId || !list.some(w => w.id === runtime.writingId)) {
         runtime.writingId = list[0]?.id;
         runtime.writingEval = null;
@@ -1876,9 +1913,16 @@ JSON schema:
             <h1 class="text-xl font-bold">Luyện Viết &amp; Sửa bài (Writing)</h1>
             <p class="text-xs text-slate-500">Chấm điểm theo rubric ${esc(state.profile.cert)}, phát hiện lỗi &amp; gợi ý bản nâng cấp theo band.</p>
           </div>
-          <select id="wr-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-sm">
-            ${list.map(w => `<option value="${w.id}" ${w.id === item.id ? 'selected' : ''}>[${w.cert}·${w.level}] ${esc(w.taskType)}</option>`).join('')}
-          </select>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="wr-prev-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Đề trước">←</button>
+            <select id="wr-select" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 max-w-[260px]">
+              ${list.map(w => `<option value="${w.id}" ${w.id === item.id ? 'selected' : ''}>[${w.cert}·${w.level}] ${esc(w.taskType)}</option>`).join('')}
+            </select>
+            <button id="wr-next-btn" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold" title="Đề sau">→</button>
+            <button id="wr-gen-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tạo đề viết AI
+            </button>
+          </div>
         </div>
 
         <div class="grid lg:grid-cols-5 gap-4 items-start">
@@ -1926,6 +1970,38 @@ JSON schema:
         </div>
       </div>`;
 
+      document.getElementById('wr-prev-btn').addEventListener('click', () => {
+        if (runtime.writingTimerRef) { clearInterval(runtime.writingTimerRef); runtime.writingTimerRef = null; }
+        const idx = list.findIndex(w => w.id === item.id);
+        const next = list[(idx - 1 + list.length) % list.length];
+        runtime.writingId = next.id; runtime.writingTimerSec = (next.timeMin || 40) * 60; runtime.writingEval = null; renderWriting(root);
+      });
+      document.getElementById('wr-next-btn').addEventListener('click', () => {
+        if (runtime.writingTimerRef) { clearInterval(runtime.writingTimerRef); runtime.writingTimerRef = null; }
+        const idx = list.findIndex(w => w.id === item.id);
+        const next = list[(idx + 1) % list.length];
+        runtime.writingId = next.id; runtime.writingTimerSec = (next.timeMin || 40) * 60; runtime.writingEval = null; renderWriting(root);
+      });
+      document.getElementById('wr-gen-btn').addEventListener('click', async () => {
+        if (!state.ai.apiKey) { openAskAIModal('Sinh đề Writing mới (AI)', 'Hãy nhập Gemini API Key trong Cài đặt & AI để tạo đề viết mới đúng chuẩn IELTS / VSTEP / TOEIC.'); return; }
+        const btn = document.getElementById('wr-gen-btn');
+        btn.disabled = true; btn.textContent = 'Đang tạo...';
+        try {
+          const gen = await callGemini({
+            expectJson: true,
+            systemInstruction: 'You are an expert English writing exam author. Write taskType, prompt, and vocab 100% in natural English. Only outline hints may be in Vietnamese. Return ONLY valid JSON.',
+            prompt: `Create a fresh ${state.profile.cert} writing prompt at CEFR ${state.profile.level} about ${TOPIC_EN[state.profile.topic] || TOPIC_EN.all}.
+JSON schema: {"taskType":"e.g. Task 2 · Opinion Essay","timeMin":40,"minWords":250,"prompt":"English prompt","outline":["Gợi ý dàn ý 1 (tiếng Việt)","Gợi ý 2","Gợi ý 3","Gợi ý 4"],"vocab":["collocation 1","collocation 2","collocation 3","collocation 4"]}`
+          });
+          if (!gen.prompt) throw new Error('JSON AI trả về chưa hợp lệ.');
+          const nw = { id: 'wr-ai-' + Date.now(), cert: state.profile.cert, level: state.profile.level, topic: state.profile.topic === 'all' ? 'academic' : state.profile.topic, timeMin: Number(gen.timeMin) || 40, minWords: Number(gen.minWords) || 250, taskType: gen.taskType || 'AI Writing Task', prompt: gen.prompt, outline: Array.isArray(gen.outline) ? gen.outline : [], vocab: Array.isArray(gen.vocab) ? gen.vocab : [] };
+          state.writings.unshift(nw);
+          runtime.writingId = nw.id; runtime.writingTimerSec = nw.timeMin * 60; runtime.writingText = ''; runtime.writingEval = null;
+          saveState(); showToast('Đã tạo đề Writing mới bằng AI!', 'success'); renderWriting(root);
+        } catch (err) {
+          showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Tạo đề viết AI';
+        }
+      });
       document.getElementById('wr-select').addEventListener('change', e => {
         if (runtime.writingTimerRef) { clearInterval(runtime.writingTimerRef); runtime.writingTimerRef = null; }
         runtime.writingId = e.target.value;
@@ -2355,75 +2431,143 @@ Return ONLY valid JSON:
     }
 
     /* =====================================================================
-       VIEW 6: MOCK TEST (Timer, Flagging, Auto-grading, Weakness Report)
+       VIEW 6: MOCK TEST (Full 4 Skills + Single Skill + Official Timings)
        ===================================================================== */
-    function buildMockExam() {
+    const MOCK_TIMINGS = {
+      IELTS: { listening: 30, reading: 60, writing: 60, speaking: 14, full: 164, note: 'IELTS: L 30p (40 câu) · R 60p (40 câu) · W 60p (Task 1+2) · S 11–14p (Part 1–3)' },
+      VSTEP: { listening: 40, reading: 60, writing: 60, speaking: 12, full: 172, note: 'VSTEP Bậc 3–5: L ~40p (35 câu) · R 60p (40 câu) · W 60p (Task 1+2) · S ~12p (Part 1–3)' },
+      TOEIC: { listening: 45, reading: 75, writing: 60, speaking: 20, full: 200, note: 'TOEIC: L 45p (100 câu) · R 75p (100 câu) · W S&W 60p · S S&W 20p' }
+    };
+
+    function buildMockExam(mode = 'full') {
       const items = [];
-      state.listenings.slice(0, 2).forEach(ls => {
-        ls.questions.forEach(q => items.push({ section: 'Listening', context: ls.title, audioText: ls.script, q: q.q, options: q.options, answer: q.answer, explain: q.explain }));
-      });
-      state.readings.slice(0, 2).forEach(rd => {
-        rd.questions.forEach(q => items.push({ section: 'Reading', context: rd.title, passage: rd.paragraphs.join('\n\n'), q: q.q, options: q.options, answer: q.answer, explain: q.explain }));
-      });
+      const include = (skill) => mode === 'full' || mode === skill;
+
+      if (include('listening')) {
+        getOrderedList(state.listenings).slice(0, mode === 'listening' ? 3 : 2).forEach(ls => {
+          ls.questions.forEach(q => items.push({ kind: 'mcq', section: 'Listening', context: ls.title, audioText: ls.script, q: q.q, options: q.options, answer: q.answer, explain: q.explain }));
+        });
+      }
+      if (include('reading')) {
+        getOrderedList(state.readings).slice(0, mode === 'reading' ? 3 : 2).forEach(rd => {
+          rd.questions.forEach(q => items.push({ kind: 'mcq', section: 'Reading', context: rd.title, passage: rd.paragraphs.join('\n\n'), q: q.q, options: q.options, answer: q.answer, explain: q.explain }));
+        });
+      }
+      if (include('writing')) {
+        const wr = getOrderedList(state.writings)[0];
+        if (wr) items.push({ kind: 'writing', section: 'Writing', context: wr.taskType, prompt: wr.prompt, minWords: wr.minWords, vocab: wr.vocab || [], outline: wr.outline || [], q: wr.prompt });
+      }
+      if (include('speaking')) {
+        const sp = getOrderedList(state.speakings)[0];
+        if (sp) items.push({ kind: 'speaking', section: 'Speaking', context: sp.part, prompt: sp.prompt, bullets: sp.bullets || [], sampleKeywords: sp.sampleKeywords || [], q: sp.prompt });
+      }
       return items;
     }
 
+    function startMockMode(root, mode) {
+      const cert = state.profile.cert;
+      const mins = (MOCK_TIMINGS[cert] && MOCK_TIMINGS[cert][mode]) || 30;
+      runtime.mockMode = mode;
+      runtime.mockItems = buildMockExam(mode);
+      runtime.mockAnswers = {};
+      runtime.mockFlags = {};
+      runtime.mockCurrentIdx = 0;
+      runtime.mockWritingText = '';
+      if (runtime.mockAudioUrl) { URL.revokeObjectURL(runtime.mockAudioUrl); runtime.mockAudioUrl = null; }
+      runtime.mockAudioBlob = null;
+      runtime.mockActive = true;
+      runtime.mockFinished = false;
+      runtime.mockTimerSec = mins * 60;
+      if (runtime.mockTimerRef) clearInterval(runtime.mockTimerRef);
+      runtime.mockTimerRef = setInterval(() => {
+        runtime.mockTimerSec--;
+        const el = document.getElementById('mock-timer');
+        if (el) el.textContent = formatTime(runtime.mockTimerSec);
+        if (runtime.mockTimerSec <= 0) submitMockExam(root);
+      }, 1000);
+      renderMock(root);
+    }
+
     function renderMock(root) {
+      const cert = state.profile.cert;
+      const tm = MOCK_TIMINGS[cert] || MOCK_TIMINGS.IELTS;
+
       if (!runtime.mockActive && !runtime.mockFinished) {
-        root.innerHTML = `<div class="view-enter max-w-2xl mx-auto p-6 lg:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-4">
-          <div class="w-14 h-14 mx-auto rounded-2xl bg-violet-100 dark:bg-violet-950 text-violet-600 dark:text-violet-300 flex items-center justify-center">
-            <i data-lucide="timer" class="w-7 h-7"></i>
+        const cards = [
+          { mode: 'full', icon: 'layers', title: 'Full 4 kỹ năng', desc: 'Nghe · Đọc · Viết · Nói', mins: tm.full, color: 'from-brand-600 to-violet-600 text-white' },
+          { mode: 'listening', icon: 'headphones', title: 'Chỉ Listening', desc: 'Audio TTS + trắc nghiệm', mins: tm.listening, color: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800' },
+          { mode: 'reading', icon: 'book-open-text', title: 'Chỉ Reading', desc: 'Bài đọc + giải thích', mins: tm.reading, color: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800' },
+          { mode: 'writing', icon: 'pen-tool', title: 'Chỉ Writing', desc: 'Viết bài có bấm giờ chuẩn', mins: tm.writing, color: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800' },
+          { mode: 'speaking', icon: 'mic', title: 'Chỉ Speaking', desc: 'Ghi âm trực tiếp trong đề', mins: tm.speaking, color: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800' }
+        ];
+
+        root.innerHTML = `<div class="view-enter max-w-4xl mx-auto space-y-5">
+          <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 text-xs font-semibold">
+              <i data-lucide="timer" class="w-3.5 h-3.5"></i> Thi thử theo chuẩn thời gian ${esc(cert)}
+            </div>
+            <h1 class="text-2xl font-bold">Chọn chế độ thi thử (${esc(cert)})</h1>
+            <p class="text-xs text-slate-600 dark:text-slate-300">${esc(tm.note)}</p>
+            <p class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 rounded-xl border border-amber-200/70 dark:border-amber-900/60">
+              Lưu ý trung thực: <strong>Thời gian bấm giờ</strong> chạy đúng chuẩn đề thi thật (${tm.full} phút cho 4 kỹ năng), còn <strong>số câu hỏi trắc nghiệm</strong> là bản rút gọn từ kho bài tích hợp sẵn trên trình duyệt (chưa đủ 40/100 câu gốc như đề thi giấy chính thức).
+            </p>
           </div>
-          <h1 class="text-2xl font-bold">Thi thử mô phỏng: ${esc(state.profile.cert)}</h1>
-          <p class="text-sm text-slate-600 dark:text-slate-300">Đề mini tổng hợp gồm phần <strong>Listening (TTS)</strong> &amp; <strong>Reading</strong> với đồng hồ đếm ngược, tự động nộp bài khi hết giờ, đánh dấu câu phân vân (Flag) và báo cáo phân tích điểm yếu chi tiết.</p>
-          <div class="flex justify-center gap-3 pt-2 text-xs text-slate-500">
-            <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">Thời gian: 15 phút</span>
-            <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">Quy đổi ước lượng tham khảo</span>
+
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${cards.map(c => `<button data-mock-start="${c.mode}" class="text-left p-5 rounded-2xl transition hover:scale-[1.01] shadow-xs ${c.mode === 'full' ? `bg-gradient-to-br ${c.color} sm:col-span-2 lg:col-span-1` : `${c.color} hover:border-brand-400`}">
+              <div class="flex items-center justify-between mb-3">
+                <i data-lucide="${c.icon}" class="w-5 h-5 ${c.mode === 'full' ? 'text-white' : 'text-brand-600 dark:text-brand-400'}"></i>
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${c.mode === 'full' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}">${c.mins} phút</span>
+              </div>
+              <div class="font-bold text-base">${c.title}</div>
+              <div class="text-xs mt-0.5 ${c.mode === 'full' ? 'text-indigo-100' : 'text-slate-500'}">${c.desc}</div>
+            </button>`).join('')}
           </div>
-          <button id="mock-start-btn" class="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm">Bắt đầu làm bài thi thử</button>
         </div>`;
-        document.getElementById('mock-start-btn').addEventListener('click', () => {
-          runtime.mockItems = buildMockExam();
-          runtime.mockAnswers = {}; runtime.mockFlags = {}; runtime.mockCurrentIdx = 0;
-          runtime.mockActive = true; runtime.mockFinished = false; runtime.mockTimerSec = 15 * 60;
-          if (runtime.mockTimerRef) clearInterval(runtime.mockTimerRef);
-          runtime.mockTimerRef = setInterval(() => {
-            runtime.mockTimerSec--;
-            const el = document.getElementById('mock-timer');
-            if (el) el.textContent = formatTime(runtime.mockTimerSec);
-            if (runtime.mockTimerSec <= 0) submitMockExam(root);
-          }, 1000);
-          renderMock(root);
-        });
+
+        root.querySelectorAll('[data-mock-start]').forEach(b => b.addEventListener('click', () => startMockMode(root, b.dataset.mockStart)));
         return;
       }
 
       if (runtime.mockFinished && runtime.mockResult) {
         const r = runtime.mockResult;
+        const wrWc = (runtime.mockWritingText || '').trim() ? runtime.mockWritingText.trim().split(/\s+/).length : 0;
         root.innerHTML = `<div class="view-enter space-y-5 max-w-4xl mx-auto">
           <div class="p-6 rounded-2xl bg-gradient-to-br from-brand-600 to-violet-700 text-white flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div class="text-xs font-semibold opacity-80">Kết quả thi thử · ${esc(state.profile.cert)} (Ước lượng tham khảo)</div>
-              <h1 class="text-3xl font-bold mt-1">${r.correct}/${r.total} câu đúng (${r.pct}%)</h1>
-              <p class="text-sm text-indigo-100 mt-1">Điểm quy đổi ước lượng: <strong>${esc(r.estScore)}</strong></p>
+              <div class="text-xs font-semibold opacity-80">Kết quả thi thử · ${esc(cert)} (${esc(runtime.mockMode === 'full' ? 'Full 4 kỹ năng' : runtime.mockMode)})</div>
+              <h1 class="text-3xl font-bold mt-1">${r.total > 0 ? `${r.correct}/${r.total} câu trắc nghiệm đúng (${r.pct}%)` : 'Đã hoàn thành bài thi!'}</h1>
+              ${r.total > 0 ? `<p class="text-sm text-indigo-100 mt-1">Điểm ước lượng tham khảo: <strong>${esc(r.estScore)}</strong></p>` : ''}
             </div>
-            <button id="mock-retake-btn" class="px-4 py-2.5 rounded-xl bg-white text-brand-700 font-semibold text-sm hover:bg-indigo-50">Thi lại đề mới</button>
+            <button id="mock-retake-btn" class="px-4 py-2.5 rounded-xl bg-white text-brand-700 font-semibold text-sm hover:bg-indigo-50">Chọn chế độ thi khác</button>
           </div>
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${r.lsTotal > 0 ? `<div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
               <div class="text-xs text-slate-500">Listening</div>
               <div class="text-2xl font-bold mt-1">${r.lsCorrect}/${r.lsTotal}</div>
-              <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 mt-2 overflow-hidden"><div class="h-full bg-sky-500" style="width:${Math.round((r.lsCorrect / Math.max(1, r.lsTotal)) * 100)}%"></div></div>
-            </div>
-            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            </div>` : ''}
+            ${r.rdTotal > 0 ? `<div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
               <div class="text-xs text-slate-500">Reading</div>
               <div class="text-2xl font-bold mt-1">${r.rdCorrect}/${r.rdTotal}</div>
-              <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 mt-2 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round((r.rdCorrect / Math.max(1, r.rdTotal)) * 100)}%"></div></div>
-            </div>
+            </div>` : ''}
+            ${r.hasWriting ? `<div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div class="text-xs text-slate-500">Writing</div>
+              <div class="text-2xl font-bold">${wrWc} từ</div>
+              <button id="mock-go-wr" class="text-xs font-semibold text-emerald-600 hover:underline">Đưa sang mục Writing chấm AI →</button>
+            </div>` : ''}
+            ${r.hasSpeaking ? `<div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div class="text-xs text-slate-500">Speaking</div>
+              <div class="text-sm font-bold">${runtime.mockAudioUrl ? 'Đã ghi âm bài nói' : 'Chưa ghi âm'}</div>
+              ${runtime.mockAudioUrl ? `<audio controls src="${runtime.mockAudioUrl}" class="w-full h-8"></audio>` : ''}
+              <button id="mock-go-sp" class="text-xs font-semibold text-violet-600 hover:underline">Sang mục Speaking chấm AI →</button>
+            </div>` : ''}
           </div>
-          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-            <h2 class="font-bold text-sm">Chi tiết đáp án (Các câu sai đã lưu vào Sổ tay lỗi sai)</h2>
+
+          ${r.total > 0 ? `<div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h2 class="font-bold text-sm">Chi tiết đáp án trắc nghiệm (Câu sai đã tự lưu vào Sổ tay lỗi sai)</h2>
             ${runtime.mockItems.map((it, i) => {
+              if (it.kind !== 'mcq') return '';
               const ok = runtime.mockAnswers[i] === it.answer;
               return `<div class="p-3 rounded-xl border text-xs space-y-1 ${ok ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20'}">
                 <div class="font-semibold">[${it.section}] Câu ${i + 1}: ${esc(it.q)}</div>
@@ -2431,44 +2575,84 @@ Return ONLY valid JSON:
                 <div class="text-slate-500">${esc(it.explain || '')}</div>
               </div>`;
             }).join('')}
-          </div>
+          </div>` : ''}
         </div>`;
+
         document.getElementById('mock-retake-btn').addEventListener('click', () => {
           runtime.mockActive = false; runtime.mockFinished = false; renderMock(root);
+        });
+        const goWr = document.getElementById('mock-go-wr');
+        if (goWr) goWr.addEventListener('click', () => {
+          runtime.writingText = runtime.mockWritingText || '';
+          navigate('writing');
+        });
+        const goSp = document.getElementById('mock-go-sp');
+        if (goSp) goSp.addEventListener('click', () => {
+          if (runtime.mockAudioBlob) {
+            runtime.audioBlob = runtime.mockAudioBlob;
+            if (runtime.audioUrl) URL.revokeObjectURL(runtime.audioUrl);
+            runtime.audioUrl = URL.createObjectURL(runtime.mockAudioBlob);
+          }
+          navigate('speaking');
         });
         return;
       }
 
       const idx = runtime.mockCurrentIdx;
       const it = runtime.mockItems[idx];
+      const isMockRec = runtime.mockMR && runtime.mockMR.state === 'recording';
+
       root.innerHTML = `<div class="view-enter space-y-4">
         <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2 text-sm font-bold">
             <span class="px-2.5 py-0.5 rounded-full text-xs bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300">${esc(it.section)}</span>
-            <span>Câu ${idx + 1} / ${runtime.mockItems.length}</span>
+            <span>Phần ${idx + 1} / ${runtime.mockItems.length}</span>
           </div>
           <div class="flex items-center gap-2">
             <span id="mock-timer" class="font-mono text-sm font-bold px-3 py-1 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">${formatTime(runtime.mockTimerSec)}</span>
+            <button id="mock-exit-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Thoát</button>
             <button id="mock-submit-btn" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Nộp bài</button>
           </div>
         </div>
 
         <div class="grid lg:grid-cols-4 gap-4 items-start">
           <div class="lg:col-span-3 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            ${it.audioText ? `<div class="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-sky-700 dark:text-sky-300">Audio: ${esc(it.context)}</span>
-              <div class="flex gap-1.5">
-                <button id="mock-play-btn" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">Phát Audio</button>
-                <button id="mock-stop-btn" class="px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 text-xs">Dừng</button>
+            ${it.kind === 'mcq' ? `
+              ${it.audioText ? `<div class="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-sky-700 dark:text-sky-300">Audio: ${esc(it.context)}</span>
+                <div class="flex gap-1.5">
+                  <button id="mock-play-btn" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">Phát Audio</button>
+                  <button id="mock-stop-btn" class="px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 text-xs">Dừng</button>
+                </div>
+              </div>` : ''}
+              ${it.passage ? `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">${esc(it.passage)}</div>` : ''}
+              <p class="text-base font-semibold">${esc(it.q)}</p>
+              <div class="space-y-2">
+                ${it.options.map((opt, oi) => `<button data-mopt="${oi}" class="w-full text-left px-4 py-3 rounded-xl border text-sm transition ${runtime.mockAnswers[idx] === oi ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/60 font-semibold text-brand-700 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700 hover:border-brand-400'}">${String.fromCharCode(65 + oi)}. ${esc(opt)}</button>`).join('')}
               </div>
-            </div>` : ''}
-            ${it.passage ? `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">${esc(it.passage)}</div>` : ''}
-            <p class="text-base font-semibold">${esc(it.q)}</p>
-            <div class="space-y-2">
-              ${it.options.map((opt, oi) => `<button data-mopt="${oi}" class="w-full text-left px-4 py-3 rounded-xl border text-sm transition ${runtime.mockAnswers[idx] === oi ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/60 font-semibold text-brand-700 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700 hover:border-brand-400'}">${String.fromCharCode(65 + oi)}. ${esc(opt)}</button>`).join('')}
-            </div>
+            ` : it.kind === 'writing' ? `
+              <div class="space-y-3">
+                <div class="text-xs font-semibold text-emerald-600">${esc(it.context)} (Gợi ý tối thiểu ${it.minWords} từ)</div>
+                <p class="text-sm font-medium leading-relaxed">${esc(it.prompt)}</p>
+                <textarea id="mock-wr-ta" rows="10" placeholder="Viết bài của bạn trực tiếp tại đây..." class="w-full p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">${esc(runtime.mockWritingText || '')}</textarea>
+                <div id="mock-wr-wc" class="text-xs font-semibold text-slate-500">Số từ: ${(runtime.mockWritingText || '').trim() ? runtime.mockWritingText.trim().split(/\s+/).length : 0} / ${it.minWords}</div>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                <div class="text-xs font-semibold text-violet-600">${esc(it.context)}</div>
+                <p class="text-base font-semibold leading-snug">${esc(it.prompt)}</p>
+                <ul class="text-xs text-slate-600 dark:text-slate-300 list-disc pl-4 space-y-1">${(it.bullets || []).map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+                <div class="flex flex-wrap items-center gap-2 pt-2">
+                  ${!isMockRec
+                    ? `<button id="mock-rec-start" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold"><i data-lucide="mic" class="w-4 h-4"></i> Ghi âm câu trả lời</button>`
+                    : `<button id="mock-rec-stop" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold pulse-ring"><i data-lucide="square" class="w-4 h-4"></i> Dừng ghi âm</button>`}
+                </div>
+                ${runtime.mockAudioUrl ? `<audio controls src="${runtime.mockAudioUrl}" class="w-full h-10"></audio>` : ''}
+              </div>
+            `}
+
             <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button id="mock-flag-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${runtime.mockFlags[idx] ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' : 'border-slate-200 dark:border-slate-700'}"><i data-lucide="flag" class="w-3.5 h-3.5"></i> ${runtime.mockFlags[idx] ? 'Đã đánh dấu' : 'Đánh dấu phân vân'}</button>
+              <button id="mock-flag-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${runtime.mockFlags[idx] ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' : 'border-slate-200 dark:border-slate-700'}"><i data-lucide="flag" class="w-3.5 h-3.5"></i> ${runtime.mockFlags[idx] ? 'Đã đánh dấu' : 'Đánh dấu'}</button>
               <div class="flex gap-2">
                 <button id="mock-prev-btn" ${idx === 0 ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-40">← Trước</button>
                 <button id="mock-next-btn" ${idx === runtime.mockItems.length - 1 ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold disabled:opacity-40">Tiếp →</button>
@@ -2477,15 +2661,18 @@ Return ONLY valid JSON:
           </div>
 
           <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="font-bold text-xs">Bảng câu hỏi</div>
+            <div class="font-bold text-xs">Bảng điều hướng (${esc(runtime.mockItems.length)} mục)</div>
             <div class="grid grid-cols-5 gap-1.5">
-              ${runtime.mockItems.map((_, i) => `<button data-mnav="${i}" class="h-9 rounded-lg text-xs font-bold border transition ${
-                i === idx ? 'ring-2 ring-brand-500 ' : ''
-              }${runtime.mockFlags[i] ? 'bg-amber-100 border-amber-400 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' : runtime.mockAnswers[i] != null ? 'bg-emerald-100 border-emerald-400 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700'}">${i + 1}</button>`).join('')}
+              ${runtime.mockItems.map((mItem, i) => {
+                const done = mItem.kind === 'mcq' ? runtime.mockAnswers[i] != null : mItem.kind === 'writing' ? (runtime.mockWritingText || '').trim().length > 10 : !!runtime.mockAudioUrl;
+                const label = mItem.kind === 'writing' ? 'W' : mItem.kind === 'speaking' ? 'S' : String(i + 1);
+                return `<button data-mnav="${i}" class="h-9 rounded-lg text-xs font-bold border transition ${i === idx ? 'ring-2 ring-brand-500 ' : ''}${runtime.mockFlags[i] ? 'bg-amber-100 border-amber-400 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' : done ? 'bg-emerald-100 border-emerald-400 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700'}">${label}</button>`;
+              }).join('')}
             </div>
             <div class="text-[11px] text-slate-400 space-y-1">
-              <div><span class="inline-block w-2.5 h-2.5 rounded bg-emerald-400 mr-1"></span> Đã chọn</div>
+              <div><span class="inline-block w-2.5 h-2.5 rounded bg-emerald-400 mr-1"></span> Đã làm</div>
               <div><span class="inline-block w-2.5 h-2.5 rounded bg-amber-400 mr-1"></span> Đánh dấu</div>
+              <div><strong>W</strong> = Writing · <strong>S</strong> = Speaking</div>
             </div>
           </div>
         </div>
@@ -2496,34 +2683,73 @@ Return ONLY valid JSON:
       const stp = document.getElementById('mock-stop-btn');
       if (stp) stp.addEventListener('click', stopTTS);
       root.querySelectorAll('[data-mopt]').forEach(b => b.addEventListener('click', () => { runtime.mockAnswers[idx] = Number(b.dataset.mopt); renderMock(root); }));
+      const wrTa = document.getElementById('mock-wr-ta');
+      if (wrTa) wrTa.addEventListener('input', e => {
+        runtime.mockWritingText = e.target.value;
+        const c = runtime.mockWritingText.trim() ? runtime.mockWritingText.trim().split(/\s+/).length : 0;
+        const wcEl = document.getElementById('mock-wr-wc');
+        if (wcEl) wcEl.textContent = `Số từ: ${c} / ${it.minWords}`;
+      });
+      const recStart = document.getElementById('mock-rec-start');
+      if (recStart) recStart.addEventListener('click', async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mime = pickSupportedAudioMime();
+          const chunks = [];
+          const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+          runtime.mockMR = mr;
+          mr.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+          mr.onstop = () => {
+            runtime.mockAudioBlob = new Blob(chunks, { type: mime || 'audio/webm' });
+            if (runtime.mockAudioUrl) URL.revokeObjectURL(runtime.mockAudioUrl);
+            runtime.mockAudioUrl = URL.createObjectURL(runtime.mockAudioBlob);
+            stream.getTracks().forEach(t => t.stop());
+            renderMock(root);
+          };
+          mr.start(250);
+          renderMock(root);
+        } catch (err) { showToast('Không thể truy cập micro.', 'error'); }
+      });
+      const recStop = document.getElementById('mock-rec-stop');
+      if (recStop) recStop.addEventListener('click', () => { if (runtime.mockMR && runtime.mockMR.state !== 'inactive') runtime.mockMR.stop(); });
+
       root.querySelectorAll('[data-mnav]').forEach(b => b.addEventListener('click', () => { stopTTS(); runtime.mockCurrentIdx = Number(b.dataset.mnav); renderMock(root); }));
       document.getElementById('mock-flag-btn').addEventListener('click', () => { runtime.mockFlags[idx] = !runtime.mockFlags[idx]; renderMock(root); });
       document.getElementById('mock-prev-btn').addEventListener('click', () => { if (idx > 0) { stopTTS(); runtime.mockCurrentIdx--; renderMock(root); } });
       document.getElementById('mock-next-btn').addEventListener('click', () => { if (idx < runtime.mockItems.length - 1) { stopTTS(); runtime.mockCurrentIdx++; renderMock(root); } });
+      document.getElementById('mock-exit-btn').addEventListener('click', () => {
+        stopTTS();
+        if (runtime.mockTimerRef) { clearInterval(runtime.mockTimerRef); runtime.mockTimerRef = null; }
+        runtime.mockActive = false; runtime.mockFinished = false; renderMock(root);
+      });
       document.getElementById('mock-submit-btn').addEventListener('click', () => submitMockExam(root));
     }
 
     function submitMockExam(root) {
       stopTTS();
       if (runtime.mockTimerRef) { clearInterval(runtime.mockTimerRef); runtime.mockTimerRef = null; }
-      let correct = 0, lsTotal = 0, lsCorrect = 0, rdTotal = 0, rdCorrect = 0;
+      let total = 0, correct = 0, lsTotal = 0, lsCorrect = 0, rdTotal = 0, rdCorrect = 0;
+      let hasWriting = false, hasSpeaking = false;
       runtime.mockItems.forEach((it, i) => {
+        if (it.kind === 'writing') { hasWriting = true; return; }
+        if (it.kind === 'speaking') { hasSpeaking = true; return; }
+        total++;
         const ok = runtime.mockAnswers[i] === it.answer;
         if (it.section === 'Listening') { lsTotal++; if (ok) lsCorrect++; }
         else { rdTotal++; if (ok) rdCorrect++; }
         if (ok) correct++;
         else pushErrorLog({ skill: `Mock ${it.section}`, question: it.q, userAnswer: runtime.mockAnswers[i] != null ? it.options[runtime.mockAnswers[i]] : '(Bỏ trống)', correctAnswer: it.options[it.answer], note: it.explain || '' });
       });
-      const pct = Math.round((correct / Math.max(1, runtime.mockItems.length)) * 100);
+      const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
       const ratio = pct / 100;
       const estScore = state.profile.cert === 'IELTS' ? `Band ${(Math.round((3.0 + ratio * 5.5) * 2) / 2).toFixed(1)}`
         : state.profile.cert === 'VSTEP' ? `${(Math.round((ratio * 10) * 2) / 2).toFixed(1)} / 10`
         : `${Math.round((150 + ratio * 820) / 5) * 5} / 990`;
-      runtime.mockResult = { correct, total: runtime.mockItems.length, pct, lsTotal, lsCorrect, rdTotal, rdCorrect, estScore };
+      runtime.mockResult = { correct, total, pct, lsTotal, lsCorrect, rdTotal, rdCorrect, hasWriting, hasSpeaking, estScore };
       runtime.mockActive = false; runtime.mockFinished = true;
       state.stats.completedCount.mock++;
       logStudyMinutes(10);
-      showToast(`Đã nộp bài thi thử: ${correct}/${runtime.mockItems.length} đúng!`, 'success');
+      showToast('Đã nộp bài thi thử!', 'success');
       renderNav(); renderMock(root);
     }
 
